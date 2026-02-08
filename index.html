@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fazbear Security Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --fnaf-green: #00ff41;
+            --fnaf-bg: #0a0a0a;
+            --theme-color: #00ff41;
+            --theme-glow: rgba(0, 255, 65, 0.3);
+            --crack-opacity: 0;
+            --distortion: 0px;
+        }
+
+        body.glitched { 
+            --theme-color: #ff00ff; 
+            --theme-glow: rgba(255, 0, 255, 0.5);
+            background-color: #0d0014;
+        }
+        
+        body.ruined {
+            --theme-color: #a38b6d;
+            --theme-glow: rgba(163, 139, 109, 0.1);
+            --crack-opacity: 0.95;
+            --distortion: 2px;
+            background-color: #080705;
+        }
+
+        body {
+            background-color: var(--fnaf-bg);
+            color: var(--theme-color);
+            font-family: 'VT323', monospace;
+            background-image: 
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.04));
+            background-size: 100% 3px, 3px 100%;
+            transition: background 0.8s ease, color 0.8s ease;
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Jagged SVG Cracks */
+        .glass-cracks {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: var(--crack-opacity);
+            mix-blend-mode: screen;
+            filter: drop-shadow(0 0 2px rgba(255,255,255,0.4));
+        }
+
+        /* CRT Flicker & Noise */
+        body::after {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: rgba(18, 16, 16, 0.1);
+            opacity: 0;
+            z-index: 2;
+            pointer-events: none;
+            animation: flicker 0.15s infinite;
+        }
+        body.ruined::after, body.glitched::after { opacity: 1; }
+
+        @keyframes flicker {
+            0% { opacity: 0.12; }
+            50% { opacity: 0.18; }
+            100% { opacity: 0.11; }
+        }
+
+        .nav-dropdown { position: relative; display: inline-block; }
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            right: 0;
+            background-color: #000;
+            min-width: 200px;
+            border: 2px solid var(--theme-color);
+            z-index: 1000;
+        }
+        .nav-dropdown:hover .dropdown-content { display: block; }
+        .dropdown-item { padding: 12px 16px; display: block; border-bottom: 1px solid var(--theme-glow); cursor: pointer; }
+        .dropdown-item:hover { background: var(--theme-color); color: #000; }
+
+        .content-panel { border: 1px solid var(--theme-glow); background: rgba(0, 0, 0, 0.88); backdrop-filter: blur(var(--distortion)); transition: all 0.5s; }
+        .clickable-card { border: 1px solid var(--theme-glow); padding: 1.5rem; cursor: pointer; transition: 0.2s; }
+        .clickable-card:hover { border-color: #fff; background: rgba(255,255,255,0.05); }
+
+        #phone-chat { height: 350px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--theme-color) transparent; }
+        .chat-msg { margin-bottom: 12px; padding: 10px; border-left: 3px solid var(--theme-color); font-size: 1.1rem; }
+        .chat-msg.ai { background: rgba(255, 255, 255, 0.05); border-left-color: #fff; }
+
+        input { background: rgba(0,0,0,0.7); border: 1px solid var(--theme-color); color: var(--theme-color); padding: 12px; width: 100%; outline: none; }
+        .loading-pulse { animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .modem-screen { position: fixed; inset: 0; background: black; z-index: 10001; padding: 2rem; overflow: hidden; display: none; }
+        
+        .state-toggle { cursor: pointer; border-bottom: 1px dashed var(--theme-color); padding-bottom: 2px; }
+        .state-toggle:hover { color: #fff; border-color: #fff; }
+
+        .power-bar { height: 6px; background: #222; position: relative; width: 100%; overflow: hidden; border-radius: 2px; }
+        .power-fill { height: 100%; background: var(--theme-color); transition: width 0.5s; }
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8">
+    <!-- SVG Glass Cracks -->
+    <svg id="crack-svg" class="glass-cracks" width="100%" height="100%" preserveAspectRatio="none">
+        <defs>
+            <filter id="fractureFilter">
+                <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" result="noise" />
+                <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" />
+            </filter>
+        </defs>
+        <g id="crack-group" stroke="rgba(255,255,255,0.45)" stroke-width="0.7" fill="none" filter="url(#fractureFilter)"></g>
+    </svg>
+
+    <!-- HandUnit Login -->
+    <div id="login-screen" class="fixed inset-0 flex flex-col items-center justify-center bg-[#0a0a0a] z-[10000]">
+        <div class="max-w-md w-full border-2 border-current p-8 text-center space-y-4">
+            <h2 class="text-3xl tracking-tighter uppercase">FAZBEAR_OS_V11.5</h2>
+            <p id="auth-status" class="opacity-50 text-sm">RANDOMIZING_ENV_SEED...</p>
+            <div class="bg-black border border-current p-4 min-h-[70px] flex items-center justify-center">
+                <span id="name-display" class="text-3xl tracking-[0.3em] font-bold"></span>
+            </div>
+            <button id="accept-btn" class="w-full bg-white/5 border border-current py-3 opacity-0 transition-opacity" onclick="startModem()">HANDSHAKE_INIT</button>
+        </div>
+    </div>
+
+    <!-- Modem Loading Screen -->
+    <div id="modem-screen" class="modem-screen">
+        <div id="modem-log" class="text-xl space-y-1"></div>
+    </div>
+
+    <!-- Terminal UI -->
+    <div id="terminal-ui" class="hidden">
+        <header class="max-w-7xl mx-auto mb-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end border-b-2 border-current pb-6 gap-6">
+                <div>
+                    <h1 id="main-title" class="text-5xl md:text-7xl font-bold tracking-tighter">FAZBEAR_OS</h1>
+                    <div class="flex gap-4 text-sm mt-2 items-center">
+                        <span class="state-toggle uppercase font-bold" onclick="cycleState()">STATION: 004</span>
+                        <div class="flex items-center gap-3">
+                            <span class="font-bold">PWR:</span>
+                            <div class="w-24 power-bar border border-current">
+                                <div id="power-fill" class="power-fill" style="width: 100%"></div>
+                            </div>
+                            <span id="power-percent">---%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="nav-dropdown w-full md:w-72">
+                    <button id="nav-label" class="w-full border-2 border-current px-6 py-3 text-left flex justify-between items-center bg-black">
+                        <span class="font-bold uppercase">DASHBOARD</span>
+                        <span>▼</span>
+                    </button>
+                    <div class="dropdown-content">
+                        <div class="dropdown-item" onclick="showPage('home')">DASHBOARD</div>
+                        <div class="dropdown-item" onclick="showPage('locations')">LOCATIONS</div>
+                        <div class="dropdown-item" onclick="showPage('characters')">MANIFEST</div>
+                        <div class="dropdown-item" onclick="showPage('phone')">COMM_LINK</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto">
+            <div id="helpy-bar" class="content-panel mb-8 p-4 flex items-center gap-6 border-l-8 border-l-white">
+                <div class="text-4xl" id="helpy-icon">🐻‍❄️</div>
+                <div class="flex-1">
+                    <span id="helpy-msg" class="text-lg">Initializing Fazbear Neural Core...</span>
+                </div>
+            </div>
+
+            <section id="page-home" class="page-content block">
+                <div class="grid lg:grid-cols-2 gap-8">
+                    <div class="content-panel p-8">
+                        <h2 class="text-3xl mb-4 underline">SYSTEM_FEED</h2>
+                        <div class="space-y-4">
+                            <p class="text-xl">The environment is randomized on every session. Manual override is available via the station identifier in the header.</p>
+                            <div class="p-4 border border-current bg-white/5">
+                                <p class="text-sm opacity-60 uppercase">Battery_Link:</p>
+                                <p id="battery-status" class="text-2xl font-bold">MONITORING...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="content-panel p-8">
+                        <p id="quote" class="text-2xl italic">"They always find a way in."</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="page-list" class="page-content hidden">
+                <div class="mb-6 flex gap-2">
+                    <input type="text" id="ai-search-input" placeholder="✨ Search manifest via Neural Link...">
+                    <button onclick="aiManifestSearch()" class="bg-white/10 border border-current px-8 hover:bg-white/20">✨ SEARCH</button>
+                </div>
+                <div id="list-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+            </section>
+
+            <section id="page-phone" class="page-content hidden">
+                <div class="content-panel p-8 max-w-3xl mx-auto">
+                    <div id="phone-chat" class="mb-6 space-y-4 border-b border-current pb-4"></div>
+                    <div class="flex gap-2">
+                        <input type="text" id="phone-input" placeholder="Speak to the spirit..." onkeypress="if(event.key==='Enter') sendMessage()">
+                        <button onclick="sendMessage()" class="bg-white/10 border border-current px-8">✨ SEND</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="page-detail" class="page-content hidden">
+                <div class="content-panel p-12">
+                    <button onclick="goBack()" class="mb-8 border border-current px-6 py-2"> < RETURN </button>
+                    <div id="detail-body"></div>
+                    <div id="ai-log-output" class="mt-8 text-lg italic opacity-80 border-t border-current pt-8"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const apiKey = "";
+        const states = ["stable", "glitched", "ruined"];
+        
+        // RANDOM INITIAL STATE
+        let currentSystemState = states[Math.floor(Math.random() * states.length)];
+        
+        const userName = "EGGS BENEDICT";
+        let typedName = "", currentSection = 'home', selectedItem = null;
+
+        const locations = [
+            { name: "Freddy's (1983)", icon: "🍕", state: "stable", desc: "The original Fredbear's Family Diner site." },
+            { name: "Mega Pizzaplex", icon: "🎸", state: "stable", desc: "Massive modern entertainment complex." },
+            { name: "Fazbear's Fright", icon: "🔥", state: "ruined", desc: "Horror attraction using genuine artifacts." },
+            { name: "The Sinkhole", icon: "🕳️", state: "ruined", desc: "Caved-in sector under the Pizzaplex." },
+            { name: "Vanny's Hideout", icon: "🐰", state: "glitched", desc: "Beyond the code." }
+        ];
+
+        const chars = [
+            { name: "Freddy Fazbear", icon: "🐻", state: "stable" },
+            { name: "Springtrap", icon: "💀", state: "ruined" },
+            { name: "The Mimic", icon: "🤖", state: "ruined" },
+            { name: "Glitchtrap", icon: "👾", state: "glitched" }
+        ];
+
+        // MANUAL TOGGLE
+        function cycleState() {
+            const idx = states.indexOf(currentSystemState);
+            currentSystemState = states[(idx + 1) % states.length];
+            applyState();
+            if (currentSection === 'locations' || currentSection === 'characters') renderList(currentSection);
+        }
+
+        function applyState() {
+            document.body.classList.remove('glitched', 'ruined');
+            const group = document.getElementById('crack-group');
+            group.innerHTML = '';
+            
+            if (currentSystemState === 'glitched') {
+                document.body.classList.add('glitched');
+                document.getElementById('helpy-msg').innerText = "V-V-Virus detected. Manual override active.";
+            } else if (currentSystemState === 'ruined') {
+                document.body.classList.add('ruined');
+                document.getElementById('helpy-msg').innerText = "Structural integrity failing. Decryption unstable.";
+                generateRealisticCracks();
+            } else {
+                document.getElementById('helpy-msg').innerText = "System Stable. Welcome to the Fazbear Network.";
+            }
+        }
+
+        function generateRealisticCracks() {
+            const group = document.getElementById('crack-group');
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            
+            // Random Impact point
+            const ix = w * (0.2 + Math.random() * 0.6);
+            const iy = h * (0.2 + Math.random() * 0.6);
+            
+            // Core impact splinters
+            for(let i=0; i<15; i++) {
+                let d = `M ${ix},${iy} `;
+                let cx = ix, cy = iy;
+                let angle = Math.random() * Math.PI * 2;
+                let segments = 3 + Math.floor(Math.random() * 4);
+                
+                for(let j=0; j<segments; j++) {
+                    let len = 50 + Math.random() * 150;
+                    cx += Math.cos(angle) * len;
+                    cy += Math.sin(angle) * len;
+                    d += `L ${cx},${cy} `;
+                    angle += (Math.random()-0.5) * 0.4;
+                }
+                
+                const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                p.setAttribute("d", d);
+                p.setAttribute("stroke-width", Math.random() * 0.8 + 0.2);
+                group.appendChild(p);
+            }
+            
+            // Webbing
+            for(let i=0; i<10; i++) {
+                const p = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                p.setAttribute("cx", ix + (Math.random()-0.5)*40);
+                p.setAttribute("cy", iy + (Math.random()-0.5)*40);
+                p.setAttribute("r", 1);
+                p.setAttribute("fill", "white");
+                p.setAttribute("opacity", "0.4");
+                group.appendChild(p);
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (document.getElementById('login-screen').style.display !== 'none' && e.key.length === 1) {
+                if (typedName.length < userName.length) {
+                    typedName += userName[typedName.length];
+                    document.getElementById('name-display').innerText = typedName;
+                    if (typedName.length === userName.length) document.getElementById('accept-btn').style.opacity = '1';
+                }
+            }
+        });
+
+        async function startModem() {
+            document.getElementById('login-screen').style.display = 'none';
+            const modem = document.getElementById('modem-screen');
+            modem.style.display = 'block';
+            const lines = [
+                `LOAD_SEED: ${Math.random().toString(16).slice(2,10)}`,
+                `DETECTED_STATE: ${currentSystemState.toUpperCase()}`,
+                "SYNCING_NEURAL_INTERFACE...",
+                "BYPASSING_GATES...",
+                "WELCOME_USER"
+            ];
+            for (let line of lines) {
+                const el = document.createElement('div');
+                el.innerText = line;
+                document.getElementById('modem-log').appendChild(el);
+                await new Promise(r => setTimeout(r, 200 + Math.random()*200));
+            }
+            modem.style.display = 'none';
+            document.getElementById('terminal-ui').classList.remove('hidden');
+            applyState();
+            initBatterySync();
+        }
+
+        async function initBatterySync() {
+            const updateUI = (level) => {
+                const pct = Math.floor(level * 100);
+                document.getElementById('power-fill').style.width = pct + "%";
+                document.getElementById('power-percent').innerText = pct + "%";
+            };
+            if ('getBattery' in navigator) {
+                const battery = await navigator.getBattery();
+                updateUI(battery.level);
+                battery.onlevelchange = () => updateUI(battery.level);
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('phone-input');
+            const val = input.value;
+            if (!val) return;
+            const chat = document.getElementById('phone-chat');
+            chat.innerHTML += `<div class="chat-msg">USER: ${val}</div>`;
+            input.value = '';
+            try {
+                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        contents: [{parts: [{text: val}]}],
+                        systemInstruction: {parts: [{text: `Roleplay as a haunted security terminal spirit. Current State: ${currentSystemState}. Short, spooky responses.`}]}
+                    })
+                });
+                const data = await resp.json();
+                chat.innerHTML += `<div class="chat-msg ai">???: ${data.candidates[0].content.parts[0].text}</div>`;
+                chat.scrollTop = chat.scrollHeight;
+            } catch (e) { chat.innerHTML += `<div>[LINK_ERROR]</div>`; }
+        }
+
+        function showPage(p) {
+            currentSection = p;
+            document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
+            if (p === 'home' || p === 'phone') {
+                document.getElementById('page-' + p).classList.remove('hidden');
+            } else {
+                document.getElementById('page-list').classList.remove('hidden');
+                renderList(p);
+            }
+        }
+
+        function renderList(p) {
+            const container = document.getElementById('list-container');
+            container.innerHTML = '';
+            const data = (p === 'locations' ? locations : chars);
+            data.filter(i => i.state === currentSystemState || currentSystemState === 'stable').forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'clickable-card content-panel';
+                card.onclick = () => showDetail(item);
+                card.innerHTML = `<div class="text-4xl mb-2">${item.icon}</div><div class="text-xl font-bold uppercase">${item.name}</div>`;
+                container.appendChild(card);
+            });
+        }
+
+        async function showDetail(item) {
+            selectedItem = item;
+            document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('page-detail').classList.remove('hidden');
+            document.getElementById('detail-body').innerHTML = `<h2 class="text-6xl font-bold underline mb-4">${item.name}</h2><p class="text-2xl">${item.desc || "Information restricted."}</p>`;
+            const output = document.getElementById('ai-log-output');
+            output.innerText = "✨ Intercepting spectral packets...";
+            try {
+                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({contents: [{parts: [{text: `Write a short spooky observation about ${item.name} based on the terminal state being ${currentSystemState}.`}]}]})
+                });
+                const data = await resp.json();
+                output.innerText = `RECOVERED_LOG: "${data.candidates[0].content.parts[0].text}"`;
+            } catch { output.innerText = "DECRYPTION_ERROR."; }
+        }
+
+        async function aiManifestSearch() {
+            const query = document.getElementById('ai-search-input').value;
+            if (!query) return;
+            const container = document.getElementById('list-container');
+            const loading = document.createElement('div');
+            loading.className = 'col-span-full content-panel p-8 text-center text-xl loading-pulse';
+            loading.innerText = '✨ SCANNING VOID DATA...';
+            container.prepend(loading);
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: `New FNAF entry for "${query}". JSON format: {name, icon, desc, state: "${currentSystemState}"}` }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+                const data = await response.json();
+                const item = JSON.parse(data.candidates[0].content.parts[0].text);
+                const card = document.createElement('div');
+                card.className = 'clickable-card content-panel bg-white/5';
+                card.onclick = () => showDetail(item);
+                card.innerHTML = `<div class="text-4xl mb-2">${item.icon}</div><div class="text-xl font-bold uppercase">✨ ${item.name}</div>`;
+                container.prepend(card);
+            } catch (e) { console.error(e); } finally { loading.remove(); }
+        }
+
+        function goBack() { showPage(currentSection); }
+        
+        // Initial randomization notification
+        window.onload = () => {
+            console.log("Current Env:", currentSystemState);
+        };
+    </script>
+</body>
+</html>
